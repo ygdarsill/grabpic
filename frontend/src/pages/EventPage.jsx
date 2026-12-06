@@ -29,6 +29,18 @@ export default function EventPage() {
     } catch (err) { alert('Failed to rename event'); }
   };
 
+  const [toggling, setToggling] = useState(false);
+  const handleToggleActive = async () => {
+    const closing = event.isActive;
+    if (closing && !window.confirm('Close this event? Attendees will no longer be able to find it or search their photos. Nothing is deleted, and you can reopen it anytime.')) return;
+    setToggling(true);
+    try {
+      const { data } = await api.put(`/events/${id}`, { isActive: !closing });
+      setEvent({ ...event, isActive: data.event.isActive });
+    } catch (err) { alert(`Failed to ${closing ? 'close' : 'reopen'} event`); }
+    finally { setToggling(false); }
+  };
+
   const handleDelete = async () => {
     if (!window.confirm('Are you sure you want to delete this event? This action cannot be undone and will delete all photos and face data.')) return;
     try {
@@ -66,11 +78,17 @@ export default function EventPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 5 }}>
                   <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: '-.03em', margin: 0 }}>{event.name}</h1>
                   <button className="btn-ghost" onClick={() => { setNewName(event.name); setRenaming(true); }} style={{ padding: '4px 8px', fontSize: 12 }}>Rename</button>
+                  <button className="btn-ghost" onClick={handleToggleActive} disabled={toggling} style={{ padding: '4px 8px', fontSize: 12 }}>
+                    {event.isActive ? 'Close event' : 'Reopen event'}
+                  </button>
                   <button className="btn-ghost" onClick={handleDelete} style={{ padding: '4px 8px', fontSize: 12, color: '#f87171' }}>Delete</button>
                 </div>
               )}
               
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.38)' }}>{event.photoCount} photos indexed</p>
+              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.38)' }}>
+                {event.photoCount} photos indexed
+                {!event.isActive && <span style={{ marginLeft: 10, color: '#fbbf24', fontWeight: 600 }}>· Closed: hidden from attendees</span>}
+              </p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{

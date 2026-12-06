@@ -111,7 +111,10 @@ export default function DashboardPage() {
                     </div>
                     <h3 style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-.01em', marginBottom: 6 }}>{ev.name}</h3>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>{ev.photoCount || 0} photos</span>
+                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>
+                        {ev.photoCount || 0} photos
+                        {ev.isActive === false && <span style={{ marginLeft: 8, color: '#fbbf24', fontWeight: 600 }}>Closed</span>}
+                      </span>
                       <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.22)' }}>{new Date(ev.createdAt).toLocaleDateString()}</span>
                     </div>
                   </div>
