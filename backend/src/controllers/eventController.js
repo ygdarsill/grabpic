@@ -40,6 +40,12 @@ const getEvent = async (req, res) => {
       organizer: req.user._id,
     });
     if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    // Repair counts left wrong by the old read-modify-write upload code.
+    if (event.photoCount !== event.photos.length) {
+      event.photoCount = event.photos.length;
+      await Event.updateOne({ _id: event._id }, { $set: { photoCount: event.photoCount } });
+    }
     res.json({ event });
   } catch (err) {
     console.error('getEvent:', err);
@@ -47,18 +53,33 @@ const getEvent = async (req, res) => {
   }
 };
 
-// ─── Organizer: Rename Event ────────────────────────────────────────────────
+// ─── Organizer: Update Event (rename and/or open/close) ─────────────────────
+// Body may contain { name } and/or { isActive }. Closing an event (isActive:false)
+// hides it from attendees (code lookup + face search) without deleting any data.
 
 const updateEvent = async (req, res) => {
   try {
-    const { name } = req.body;
-    if (!name) return res.status(400).json({ message: 'Event name required' });
+    const { name, isActive } = req.body;
+    const update = {};
+
+    if (name !== undefined) {
+      if (typeof name !== 'string' || !name.trim())
+        return res.status(400).json({ message: 'Event name cannot be empty' });
+      update.name = name.trim();
+    }
+    if (isActive !== undefined) {
+      if (typeof isActive !== 'boolean')
+        return res.status(400).json({ message: 'isActive must be true or false' });
+      update.isActive = isActive;
+    }
+    if (!Object.keys(update).length)
+      return res.status(400).json({ message: 'Nothing to update: send name and/or isActive' });
 
     const event = await Event.findOneAndUpdate(
       { _id: req.params.id, organizer: req.user._id },
-      { name },
+      update,
       { new: true }
-    );
+    ).select('-photos');
     if (!event) return res.status(404).json({ message: 'Event not found' });
     
     res.json({ event });
@@ -158,10 +179,17 @@ const confirmUpload = async (req, res) => {
       }
     }
 
-    // Save photo record to MongoDB
-    event.photos.push({ supabasePath: path, publicUrl, vectorIds });
-    event.photoCount = event.photos.length;
-    await event.save();
+    // Save photo record to MongoDB in one atomic update.
+    // Uploads run in parallel (UploadZone sends 5 at a time), so we must not
+    // read-modify-write: $push appends the photo and $inc bumps the counter
+    // server-side, so concurrent requests can't overwrite each other's count.
+    await Event.updateOne(
+      { _id: event._id },
+      {
+        $push: { photos: { supabasePath: path, publicUrl, vectorIds } },
+        $inc: { photoCount: 1 },
+      }
+    );
 
     res.json({ publicUrl, vectorIds });
   } catch (err) {
